@@ -4,9 +4,9 @@
 LIBRE = 0
 OBSTACLE = 1
 
-# --- Taille par défaut (ne jamais écrire 40 en dur ailleurs dans le code) ---
-NB_LIGNES = 40
-NB_COLONNES = 40
+# --- Taille par défaut (ne jamais écrire 60 en dur ailleurs dans le code) ---
+NB_LIGNES = 60          # l'énoncé exige au minimum 60 x 60
+NB_COLONNES = 60
 
 # La grille est une liste de listes : grille[ligne][colonne]
 # Une case est un tuple : (ligne, colonne)

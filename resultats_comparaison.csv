@@ -1,0 +1,28 @@
+scenario;algorithme;longueur;cases_explorees;temps_ms
+vide 40x40;Niveau 1 glouton;78;79;0.33
+vide 40x40;Vagues;78;1600;4.69
+vide 40x40;Vagues 2 côtés;78;1600;3.54
+aléatoire 25% 40x40;Niveau 1 glouton;104;116;0.74
+aléatoire 25% 40x40;Vagues;78;1226;2.84
+aléatoire 25% 40x40;Vagues 2 côtés;78;962;2.09
+vide 100x100;Niveau 1 glouton;198;199;0.64
+vide 100x100;Vagues;198;10000;25.04
+vide 100x100;Vagues 2 côtés;198;10000;48.21
+aléatoire 25% 100x100;Niveau 1 glouton;292;2268;15.41
+aléatoire 25% 100x100;Vagues;198;7373;26.21
+aléatoire 25% 100x100;Vagues 2 côtés;198;6377;22.0
+vide 200x200;Niveau 1 glouton;398;399;1.14
+vide 200x200;Vagues;398;40000;110.57
+vide 200x200;Vagues 2 côtés;398;40000;142.87
+aléatoire 25% 200x200;Niveau 1 glouton;aucun;29609;326.67
+aléatoire 25% 200x200;Vagues;aucun;29609;236.69
+aléatoire 25% 200x200;Vagues 2 côtés;aucun;4;0.05
+labyrinthe 41x41;Niveau 1 glouton;480;535;4.46
+labyrinthe 41x41;Vagues;480;849;7.5
+labyrinthe 41x41;Vagues 2 côtés;480;856;9.28
+labyrinthe 101x101;Niveau 1 glouton;1432;1481;14.56
+labyrinthe 101x101;Vagues;1432;2943;24.76
+labyrinthe 101x101;Vagues 2 côtés;1432;3209;32.48
+arrivée bloquée 40x40;Niveau 1 glouton;aucun;1597;29.47
+arrivée bloquée 40x40;Vagues;aucun;1597;14.43
+arrivée bloquée 40x40;Vagues 2 côtés;aucun;4;0.04

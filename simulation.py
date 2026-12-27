@@ -1,8 +1,13 @@
 """simulation.py : niveau 2, déplacement du robot avec obstacles en temps réel.
 
-A chaque pas, le robot vérifie la case suivante de son chemin :
-- si elle est libre, il avance ;
+A chaque pas, le robot vérifie que tout le chemin restant est libre :
+- si oui, il avance d'une case ;
 - sinon, il recalcule un chemin depuis sa position actuelle.
+(Ainsi la ligne affichée est mise à jour dès qu'un obstacle la coupe.)
+
+Niveau 3 : avec recalcul_si_changement=True, le chemin est aussi recalculé quand un
+obstacle APPARAÎT OU DISPARAÎT n'importe où, pour garder le plus court chemin
+(il faut alors donner un algorithme du plus court chemin).
 """
 
 from grille import case_libre
@@ -14,8 +19,12 @@ BLOQUE = "bloque"      # aucun chemin possible
 
 
 class Simulation:
-    def __init__(self, grille, depart, arrivee):
+    def __init__(self, grille, depart, arrivee, algorithme=trouver_chemin,
+                 recalcul_si_changement=False):
         self.grille = grille
+        self.algorithme = algorithme                  # fonction (grille, depart, arrivee) -> (chemin, nb)
+        self.recalcul_si_changement = recalcul_si_changement
+        self.copie_grille = self.copier_grille()     # pour repérer les changements
         self.position = depart
         self.arrivee = arrivee
         self.chemin_restant = []      # cases qu'il reste à parcourir
@@ -23,9 +32,12 @@ class Simulation:
         self.etat = EN_MARCHE
         self.calculer_chemin()
 
+    def copier_grille(self):
+        return [ligne[:] for ligne in self.grille]
+
     def calculer_chemin(self):
         """Cherche un chemin depuis la position actuelle jusqu'à l'arrivée."""
-        chemin, _ = trouver_chemin(self.grille, self.position, self.arrivee)
+        chemin, _ = self.algorithme(self.grille, self.position, self.arrivee)
         if len(chemin) == 0:
             self.chemin_restant = []
             self.etat = BLOQUE
@@ -35,21 +47,31 @@ class Simulation:
             if self.position == self.arrivee:
                 self.etat = ARRIVE
 
+    def chemin_libre(self):
+        """Vrai si toutes les cases du chemin restant sont libres."""
+        for case in self.chemin_restant:
+            if not case_libre(self.grille, case):
+                return False
+        return True
+
     def avancer_un_pas(self):
         """Fait un seul pas. Renvoie l'état : EN_MARCHE, ARRIVE ou BLOQUE."""
         if self.etat != EN_MARCHE:
             return self.etat
 
-        case_suivante = self.chemin_restant[0]
+        # La grille a-t-elle changé depuis le dernier pas ?
+        changement = (self.grille != self.copie_grille)
+        if changement:
+            self.copie_grille = self.copier_grille()
 
-        if not case_libre(self.grille, case_suivante):
-            # Un obstacle bloque le chemin : on recalcule depuis ici
+        if not self.chemin_libre() or (changement and self.recalcul_si_changement):
+            # Chemin coupé (ou grille modifiée en mode plus court chemin) : on recalcule
             self.nb_recalculs += 1
             self.calculer_chemin()
             if self.etat != EN_MARCHE:
                 return self.etat
-            case_suivante = self.chemin_restant[0]
 
+        case_suivante = self.chemin_restant[0]
         self.position = case_suivante
         self.chemin_restant.pop(0)
         if self.position == self.arrivee:
@@ -100,6 +122,22 @@ if __name__ == "__main__":
     while sim.etat == EN_MARCHE:
         sim.avancer_un_pas()
     assert sim.etat == ARRIVE
+    # Test 6 (niveau 3) : un mur disparaît, un raccourci apparaît -> recalcul
+    from plus_court_chemin import plus_court_chemin_deux_cotes
+    grille = creer_grille(5, 7)
+    for ligne in range(4):
+        ajouter_obstacle(grille, (ligne, 3))             # mur avec un passage en bas
+    sim = Simulation(grille, (0, 0), (0, 6), plus_court_chemin_deux_cotes, True)
+    pas_prevus = len(sim.chemin_restant)                 # chemin long (détour par le bas)
+    sim.avancer_un_pas()
+    retirer_obstacle(grille, (0, 3))                     # raccourci direct
+    pas = 1
+    while sim.etat == EN_MARCHE:
+        sim.avancer_un_pas()
+        pas += 1
+    assert sim.etat == ARRIVE and pas < pas_prevus and sim.nb_recalculs == 1
+    print("niveau 3 : raccourci pris après", pas, "pas au lieu de", pas_prevus, ", OK")
+
     # Test 5 : sur la grille de test, boucher le couloir (4, 4) rend l'arrivée inaccessible
     grille = grille_de_test()
     sim = Simulation(grille, (0, 0), (7, 7))

@@ -1,0 +1,49 @@
+REGLES DU PROJET ROBOT (à respecter par Sara et Lyna)
+
+- Langage : Python 3, interface avec Tkinter
+- grille[ligne][colonne] : 0 = libre, 1 = obstacle
+- Une case = tuple (ligne, colonne)
+- 4 directions (haut, bas, gauche, droite), pas de diagonales
+- Taille par défaut : 40 x 40 (NB_LIGNES et NB_COLONNES dans grille.py), ne jamais supposer une taille fixe
+- Départ et arrivée : deux tuples passés en paramètres
+- Contrat des algorithmes :
+    trouver_chemin(grille, depart, arrivee) -> (chemin, nb_explorees)
+    chemin = liste de cases du départ à l'arrivée, [] si impossible
+- Utiliser voisins(grille, case) et case_libre(grille, case) de grille.py, ne pas réécrire cette logique
+- Obstacles : ajouter_obstacle(grille, case) et retirer_obstacle(grille, case)
+- Fonctions de dessin (Lyna) : dessiner_grille(grille), dessiner_robot(position),
+  dessiner_chemin(chemin), rafraichir()
+- Aucun dessin dans les fichiers d'algorithmes, aucun algorithme dans l'interface
+- Si le contrat change : prévenir l'autre par message
+
+NIVEAU 2 (simulation.py, par Sara)
+- sim = Simulation(grille, depart, arrivee)
+- sim.avancer_un_pas() fait UN pas et renvoie "en_marche", "arrive" ou "bloque"
+- sim.position : case actuelle du robot
+- sim.chemin_restant : liste des cases qu'il reste à parcourir (pour tracer la ligne)
+- sim.etat : "en_marche", "arrive" ou "bloque" (bloque = aucun chemin possible)
+- sim.nb_recalculs : nombre de fois où le chemin a été recalculé
+- Les clics de l'interface appellent ajouter_obstacle / retirer_obstacle sur la
+  MEME liste grille que celle donnée à Simulation (partagée, jamais copiée)
+- Animation : appeler sim.avancer_un_pas() toutes les 300 ms avec after(),
+  s'arrêter quand l'état n'est plus "en_marche"
+
+NIVEAU 3 (par Sara)
+- plus_court_chemin.py :
+    plus_court_chemin_vagues(grille, depart, arrivee) -> (chemin, nb_explorees)
+    plus_court_chemin_deux_cotes(grille, depart, arrivee) -> (chemin, nb_explorees)
+    chercher_plus_court(grille, depart, arrivee, temps_max, deux_cotes) -> (chemin, nb_explorees, est_optimal)
+      (si le temps est dépassé : repli sur le chemin du niveau 1, est_optimal = False)
+- Simulation(grille, depart, arrivee, algorithme, recalcul_si_changement=True) :
+  avec un algorithme du plus court chemin, recalcul dès qu'un obstacle apparait OU disparait
+- mesures.py : mesurer(algorithme, grille, depart, arrivee, repetitions) -> dict
+  (temps_ms, longueur, explorees, chemin)
+- grilles_test.py : grille_vide, grille_aleatoire, grille_labyrinthe, grille_arrivee_bloquee
+- verification.py : chemin_est_valide(grille, chemin, depart, arrivee)
+- tests_comparaison.py : lance la comparaison et écrit resultats_comparaison.csv
+
+SELECTION DYNAMIQUE (par Sara)
+- plus_court_chemin.py : choisir_methode(grille, temps_max) et chercher_automatique(...)
+  choisissent glouton / vagues / vagues des deux côtés selon la taille, la densité d'obstacles
+  et le budget de temps. L'application propose ce choix sous le nom "Automatique".
+- Taille de grille par défaut : 60 x 60 (minimum exigé par l'énoncé).
