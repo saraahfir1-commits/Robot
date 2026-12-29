@@ -114,6 +114,11 @@ def propager_deux_cotes(grille, depart, arrivee, limite):
 
     return [], nb_explorees, True
 
+def formater_budget_ms(budget_ms):
+    if budget_ms < 1:
+        return f"{budget_ms:.2f} ms"   # ex. 0.01 ms
+    return f"{int(round(budget_ms))} ms"  # ex. 50 ms
+
 
 # ------------------------------------------------------- temps borné + repli
 def chercher_plus_court(grille, depart, arrivee, temps_max=TEMPS_MAX_PAR_DEFAUT,
@@ -166,8 +171,9 @@ def choisir_methode(grille, temps_max):
     budget_ms = temps_max * 1000
 
     if cout_estime_ms > budget_ms:
-        return "glouton", (f"coût estimé {cout_estime_ms:.0f} ms > budget {budget_ms:.0f} ms : "
-                           "méthode rapide")
+        budget_str = formater_budget_ms(budget_ms)
+        return "glouton", (f"coût estimé (heuristique) ~{cout_estime_ms:.0f} ms > budget "
+                           f"{budget_str} : méthode rapide")
     if densite < SEUIL_DENSITE:
         return "vagues", f"peu d'obstacles ({densite:.0%}) : une seule vague"
     return "deux_cotes", f"beaucoup d'obstacles ({densite:.0%}) : vagues des deux côtés"

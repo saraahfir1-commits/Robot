@@ -423,9 +423,34 @@ class Application:
                               fill=ui.TEXTE_FONCE, font=ui.police(12, gras=True))
             ligne.pack(fill=tk.X, padx=px(9))
             self.lignes_legende[cle] = ligne
-
-        self.cartes = [self.carte_mesures, self.carte_legende]
-
+         # Carte Algorithme (Niveau 3 uniquement, sous la légende)
+        self.carte_algo = self.creer_carte(colonne, "ALGORITHME", hauteur=126)
+        self.radios_algo = {}
+        for valeur, libelle, _ in ALGORITHMES:
+            ligne = tk.Frame(self.carte_algo, bg=ui.CARTE)
+            ligne.pack(fill=tk.X, padx=px(8), pady=px(1))
+            rb = tk.Radiobutton(
+                ligne,
+                text=libelle,
+                variable=self.choix_algo,
+                value=valeur,
+                command=self._sur_changement_algo,
+                bg=ui.CARTE,
+                fg=ui.TEXTE_FONCE,
+                activebackground=ui.CARTE,
+                activeforeground=ui.TEXTE_FONCE,
+                selectcolor="#ede9fd",
+                indicatoron=True,
+                bd=0,
+                highlightthickness=0,
+                font=ui.police(10, gras=True),
+                anchor="w",
+                cursor="hand2",
+            )
+            rb.pack(fill=tk.X)
+            self.radios_algo[valeur] = rb
+        self.cartes = [self.carte_mesures, self.carte_legende , self.carte_algo]
+     
     # ================================================================ niveaux
     def changer_niveau(self, numero):
         self.arreter_animation()
@@ -463,16 +488,13 @@ class Application:
                 lambda: self.panneau_rail.ajuster_a_contenu())
         for carte in self.cartes:
             getattr(carte, "_enveloppe", carte).pack_forget()
-        if numero == 1:
-            affichees = [self.carte_mesures, self.carte_legende]
+        if numero == 3:
+            affichees = [self.carte_mesures, self.carte_legende, self.carte_algo]
         else:
-            if numero == 2:
-                affichees = [self.carte_mesures, self.carte_legende]
-            else:
-                affichees = [self.carte_mesures, self.carte_legende]
+            affichees = [self.carte_mesures, self.carte_legende]
         for carte in affichees:
-            getattr(carte, "_enveloppe", carte).pack(fill=tk.X, pady=(0, ui.px(16)))
-        self.maj_etat_boutons()
+            getattr(carte, "_enveloppe", carte).pack(fill=tk.X, pady=(0, ui.px(12)))
+        self.ajuster_fenetre()
 
     def choisir_echelle(self):
         """Choisit la plus grande taille de case qui tient dans l'écran ; le design suit."""
@@ -485,11 +507,25 @@ class Application:
         self.taille_case = TAILLE_CASE_FORCEE or max(4, int(540 * echelle / plus_grand_cote))
         ui.ECHELLE = self.taille_case * plus_grand_cote / 540
 
+    def _sur_changement_algo(self):
+        if self.niveau == 3 and self.simulation is None:
+            self.calculer_chemin()
+
+
+
     def ajuster_fenetre(self):
         """Donne à la fenêtre la hauteur exacte de son contenu."""
         self.panneau_centre.ajuster_a_contenu()
+        for carte in self.cartes:
+            env = getattr(carte, "_enveloppe", None)
+            if env is not None and env.frame.winfo_manager():
+                env.ajuster_a_contenu()
         self.fenetre.update_idletasks()
-        self.fenetre.geometry(f"{ui.px(1024)}x{self.fenetre.winfo_reqheight()}")
+        hauteur_cible = max(
+            self.panneau_centre.frame.winfo_reqheight() + ui.px(138),
+            self.carte_mesures.master.winfo_reqheight() + ui.px(138),
+        )
+        self.fenetre.geometry(f"{ui.px(1024)}x{hauteur_cible}")
         self.fenetre.update_idletasks()
 
     # ================================================================ outils
