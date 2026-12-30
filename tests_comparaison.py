@@ -1,8 +1,4 @@
-"""tests_comparaison.py : compare les algorithmes (temps, longueur, cases explorées).
-
-Lancer : python tests_comparaison.py
-Écrit aussi les résultats dans resultats_comparaison.csv (pour le rapport).
-"""
+"""tests_comparaison.py : compare les algos et exporte resultats_comparaison.csv."""
 
 import csv
 
@@ -14,6 +10,7 @@ from plus_court_chemin import (plus_court_chemin_vagues, plus_court_chemin_deux_
                                 plus_court_chemin_auto)
 from verification import chemin_est_valide
 
+# Algorithmes comparés (même signature : (grille, depart, arrivee) -> (chemin, nb_explorees))
 ALGORITHMES = [
     ("Niveau 1 glouton", trouver_chemin),
     ("Vagues", plus_court_chemin_vagues),
@@ -23,10 +20,12 @@ ALGORITHMES = [
 
 
 def scenarios():
+    """Construit la liste des grilles de test (tailles, densités, labyrinthes, blocage)."""
     liste = []
     for taille in (60, 100, 200):
         liste.append((f"vide {taille}x{taille}", grille_vide(taille, taille)))
         liste.append((f"aléatoire 25% {taille}x{taille}", grille_aleatoire(taille, taille, 0.25, 1)))
+    # Dimensions impaires pour le générateur de labyrinthe
     for taille in (61, 101):
         liste.append((f"labyrinthe {taille}x{taille}", grille_labyrinthe(taille, taille, 1)))
     liste.append(("arrivée bloquée 60x60", grille_arrivee_bloquee(60, 60)))
@@ -34,12 +33,14 @@ def scenarios():
 
 
 def contrainte_temps(m=60, limite_ms=60, nb_grilles=20):
-    """Temps MOYEN de calcul sur nb_grilles grilles m x m, comparé à la limite de l'énoncé."""
+    """Vérifie le temps moyen sur plusieurs grilles m x m face au budget de l'énoncé."""
     print(f"Contrainte temporelle : temps moyen sur {nb_grilles} grilles {m}x{m} (limite {limite_ms} ms)")
-    jeux = {"vide": [grille_vide(m, m)],
-            "aléatoire 10%": [grille_aleatoire(m, m, 0.10, s) for s in range(nb_grilles)],
-            "aléatoire 25%": [grille_aleatoire(m, m, 0.25, s) for s in range(nb_grilles)],
-            "aléatoire 35%": [grille_aleatoire(m, m, 0.35, s) for s in range(nb_grilles)]}
+    jeux = {
+        "vide": [grille_vide(m, m)],
+        "aléatoire 10%": [grille_aleatoire(m, m, 0.10, s) for s in range(nb_grilles)],
+        "aléatoire 25%": [grille_aleatoire(m, m, 0.25, s) for s in range(nb_grilles)],
+        "aléatoire 35%": [grille_aleatoire(m, m, 0.35, s) for s in range(nb_grilles)],
+    }
     for nom_jeu, grilles in jeux.items():
         for nom_algo, fonction in ALGORITHMES:
             total = 0.0
@@ -52,6 +53,7 @@ def contrainte_temps(m=60, limite_ms=60, nb_grilles=20):
 
 
 def main():
+    """Exécute les mesures, contrôle les chemins et écrit le CSV."""
     contrainte_temps()
     lignes = []
     print(f"{'scénario':28s} {'algorithme':17s} {'longueur':>9s} {'explorées':>10s} {'temps (ms)':>11s}")
@@ -60,6 +62,7 @@ def main():
         arrivee = (len(grille) - 1, len(grille[0]) - 1)
         for nom_algo, fonction in ALGORITHMES:
             mesure = mesurer(fonction, grille, depart, arrivee, repetitions=3)
+            # On vérifie que tout chemin renvoyé est bien valide sur la grille
             if mesure["longueur"] is not None:
                 assert chemin_est_valide(grille, mesure["chemin"], depart, arrivee)
             longueur = "aucun" if mesure["longueur"] is None else mesure["longueur"]
@@ -69,6 +72,7 @@ def main():
                            round(mesure["temps_ms"], 2)])
         print()
 
+    # Point-virgule pour ouverture directe dans Excel/LibreOffice en français
     with open("resultats_comparaison.csv", "w", newline="", encoding="utf-8") as fichier:
         ecrivain = csv.writer(fichier, delimiter=";")
         ecrivain.writerow(["scenario", "algorithme", "longueur", "cases_explorees", "temps_ms"])

@@ -1,17 +1,15 @@
-"""grille.py : socle commun du projet (grille, cases, voisins, obstacles)."""
+"""grille.py : base de la grille, des voisins et des obstacles."""
 
-# --- Valeurs possibles dans une case ---
+# 0 = case libre, 1 = obstacle
 LIBRE = 0
 OBSTACLE = 1
 
-# --- Taille par défaut (ne jamais écrire 60 en dur ailleurs dans le code) ---
-NB_LIGNES = 60          # l'énoncé exige au minimum 60 x 60
+#Taille par défaut de la grille
+NB_LIGNES = 60         
 NB_COLONNES = 60
 
-# La grille est une liste de listes : grille[ligne][colonne]
-# Une case est un tuple : (ligne, colonne)
 
-# Les 4 déplacements possibles : (changement de ligne, changement de colonne)
+# Déplacements en 4 directions (pas de diagonales)
 DIRECTIONS = [
     (-1, 0),   # haut
     (1, 0),    # bas
@@ -21,7 +19,7 @@ DIRECTIONS = [
 
 
 def creer_grille(nb_lignes=NB_LIGNES, nb_colonnes=NB_COLONNES):
-    """Crée une grille où toutes les cases sont libres."""
+    """Crée une grille où toutes les cases sont libres"""
     grille = []
     for _ in range(nb_lignes):
         ligne = [LIBRE] * nb_colonnes
@@ -30,7 +28,7 @@ def creer_grille(nb_lignes=NB_LIGNES, nb_colonnes=NB_COLONNES):
 
 
 def dans_la_grille(grille, case):
-    """Vrai si la case est à l'intérieur de la grille."""
+    """Renvoie True si la case est à l'intérieur de la grille"""
     ligne, colonne = case
     nb_lignes = len(grille)
     nb_colonnes = len(grille[0])
@@ -38,7 +36,7 @@ def dans_la_grille(grille, case):
 
 
 def case_libre(grille, case):
-    """Vrai si la case est dans la grille ET n'est pas un obstacle."""
+    """Renvoie True si la case existe et n'est pas un obstacle"""
     if not dans_la_grille(grille, case):
         return False
     ligne, colonne = case
@@ -46,7 +44,7 @@ def case_libre(grille, case):
 
 
 def voisins(grille, case):
-    """Liste des cases voisines où le robot peut aller (haut, bas, gauche, droite)."""
+    """Retourne les cases voisines libres autour de la case"""
     ligne, colonne = case
     liste_voisins = []
     for decalage_ligne, decalage_colonne in DIRECTIONS:
@@ -57,7 +55,7 @@ def voisins(grille, case):
 
 
 def ajouter_obstacle(grille, case):
-    """Pose un obstacle sur la case. Renvoie True si la grille a changé."""
+    """Ajoute un obstacle ; renvoie True si la grille a changé."""
     if not dans_la_grille(grille, case):
         return False
     ligne, colonne = case
@@ -68,7 +66,7 @@ def ajouter_obstacle(grille, case):
 
 
 def retirer_obstacle(grille, case):
-    """Enlève l'obstacle de la case. Renvoie True si la grille a changé."""
+    """Retire un obstacle ; renvoie True si la grille a changé."""
     if not dans_la_grille(grille, case):
         return False
     ligne, colonne = case
@@ -79,7 +77,7 @@ def retirer_obstacle(grille, case):
 
 
 def grille_de_test():
-    """Petite grille 8x8 fixe pour les tests (départ (0,0), arrivée (7,7))."""
+    """Petite grille 8x8 avec des murs pour tester vite à la main."""
     grille = creer_grille(8, 8)
     obstacles = [
         (1, 1), (1, 2), (1, 3), (1, 4), (1, 5),
@@ -93,8 +91,7 @@ def grille_de_test():
 
 
 def afficher_grille(grille, chemin=None, depart=None, arrivee=None):
-    """Affiche la grille dans la console.
-    # = obstacle, . = libre, * = chemin, D = départ, A = arrivée"""
+    """Affiche la grille en texte dans la console (D, A, #, *, .)"""
     cases_du_chemin = set(chemin or [])
     for ligne in range(len(grille)):
         texte = ""

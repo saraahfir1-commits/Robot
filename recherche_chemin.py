@@ -1,14 +1,10 @@
-"""recherche_chemin.py : niveau 1, recherche d'un chemin valide.
-
-Méthode : le robot avance vers le voisin non visité le plus proche de
-l'arrivée, garde la liste de son trajet, et recule quand il est coincé.
-"""
+"""recherche_chemin.py : niveau 1, recherche d'un chemin (glouton + retour arrière)."""
 
 from grille import voisins
 
 
 def distance_restante(case, arrivee):
-    """Nombre de pas jusqu'à l'arrivée, sans tenir compte des murs."""
+    """Distance de Manhattan (nombre de cases d'écart, sans murs)."""
     ligne, colonne = case
     ligne_arrivee, colonne_arrivee = arrivee
     return abs(ligne - ligne_arrivee) + abs(colonne - colonne_arrivee)
@@ -26,14 +22,14 @@ def trouver_chemin(grille, depart, arrivee):
         if case_actuelle == arrivee:
             return trajet, nb_explorees
 
-        # Voisins où le robot n'est encore jamais allé
+        #  On ne garde que les voisins jamais vus pour éviter les boucles
         voisins_non_visites = []
         for case_voisine in voisins(grille, case_actuelle):
             if case_voisine not in cases_visitees:
                 voisins_non_visites.append(case_voisine)
 
         if len(voisins_non_visites) > 0:
-            # Avancer : on choisit le voisin le plus proche de l'arrivée
+            # Choix glouton : on prend le voisin le plus proche à vol d'oiseau (Manhattan)
             meilleure_case = voisins_non_visites[0]
             for case_voisine in voisins_non_visites:
                 if distance_restante(case_voisine, arrivee) < distance_restante(meilleure_case, arrivee):
@@ -42,9 +38,9 @@ def trouver_chemin(grille, depart, arrivee):
             trajet.append(meilleure_case)
             nb_explorees += 1
         else:
-            # Coincé : on recule d'une case
+           # Impasse : on revient en arrière d'un pas
             trajet.pop()
-
+# Pile vide : aucun chemin n'existe
     return [], nb_explorees
 
 

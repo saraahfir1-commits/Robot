@@ -1,11 +1,4 @@
-"""interface.py : la grille dessinée dans un Canvas Tkinter.
-
-Ce fichier ne contient aucun algorithme : il dessine ce qu'on lui donne.
-Fonctions de dessin : dessiner_grille, dessiner_robot, dessiner_chemin, rafraichir.
-
-Le fond (les cases libres) est dessiné une seule fois ; seuls les obstacles, le chemin
-et le robot sont redessinés à chaque pas, ce qui rend l'animation plus fluide.
-"""
+"""interface.py : affichage Tkinter de la grille, des obstacles, du chemin et du robot."""
 
 import base64
 import io
@@ -14,13 +7,13 @@ import tkinter as tk
 import tkinter.font as tkfont
 from grille import OBSTACLE
 
-try:                                   # Pillow : permet de lisser les bords (vrais coins arrondis)
-    from PIL import Image, ImageDraw
+try:                                   # Pillow sert à lisser les coins arrondis
+    from PIL import Image, ImageDraw # type: ignore
     AVEC_PIL = True
 except ImportError:
     AVEC_PIL = False
 
-# --- Thèmes de couleurs : on peut en changer depuis l'application ---
+# Palettes disponibles (le thème actif est appliqué plus bas)
 THEMES = {
     "Orbit": {
         "FOND_FENETRE": "#f6f5fb", "CARTE": "#ffffff", "BORD": "#e9e7f1",
@@ -45,7 +38,7 @@ THEMES = {
         "BOUTON_FOND": "#818cf8", "BOUTON_ACTIF": "#6366f1", "BOUTON_TEXTE": "#ffffff",
         "BOUTON_SECONDAIRE": "#20293c", "SELECTION": "#293651", "ONGLET_ACTIF": "#818cf8",
     },
-    "Nuit": {               # inspiré de la maquette : fond sombre violet, grille claire
+    "Nuit": {
         "FOND_FENETRE": "#100e24", "CARTE": "#1a1836", "BORD": "#2e2b57", "QUADRILLAGE": "#2e2b57",
         "GRILLE": "#f4f4f8", "GRILLE_BORD": "#dedee8",
         "OBSTACLE_COULEUR": "#14122b", "OBSTACLE_BORD": "#14122b",
@@ -56,7 +49,7 @@ THEMES = {
         "BOUTON_FOND": "#7c5cf0", "BOUTON_ACTIF": "#9174f5", "BOUTON_TEXTE": "#ffffff",
         "BOUTON_SECONDAIRE": "#221f45", "SELECTION": "#2d2a5c", "ONGLET_ACTIF": "#7c5cf0",
     },
-    "Capture": {            # fond crème, obstacles sombres
+    "Capture": {
         "FOND_FENETRE": "#f2efe8", "CARTE": "#fbfaf7", "BORD": "#e3dfd3", "QUADRILLAGE": "#ebe7db",
         "OBSTACLE_COULEUR": "#252a35", "OBSTACLE_BORD": "#252a35",
         "OBSTACLE_MOBILE": "#b4808c", "OBSTACLE_MOBILE_BORD": "#b4808c",
@@ -86,7 +79,8 @@ THEMES = {
     },
 }
 
-for _palette in THEMES.values():          # valeurs communes aux thèmes qui ne les définissent pas
+# Complète les clés optionnelles manquantes dans certains thèmes
+for _palette in THEMES.values():
     _palette.setdefault("GRILLE", _palette["CARTE"])
     _palette.setdefault("GRILLE_BORD", _palette["QUADRILLAGE"])
     _palette.setdefault("BOUTON_TEXTE", _palette["TEXTE_FONCE"])
@@ -96,12 +90,11 @@ for _palette in THEMES.values():          # valeurs communes aux thèmes qui ne 
 
 
 def appliquer_theme(nom):
-    """Change les couleurs utilisées partout (variables du module)."""
+    """Met à jour les variables de couleur du module avec le thème choisi."""
     globals().update(THEMES[nom])
 
 
-# Couleurs actuelles (définies ici pour que l'éditeur les reconnaisse ;
-# appliquer_theme() les remplace quand on change de thème)
+# Valeurs par défaut (écrasées par appliquer_theme("Orbit") juste après)
 FOND_FENETRE = THEMES["Nuit"]["FOND_FENETRE"]
 CARTE = THEMES["Nuit"]["CARTE"]
 BORD = THEMES["Nuit"]["BORD"]
@@ -127,22 +120,20 @@ SELECTION = THEMES["Nuit"]["SELECTION"]
 ONGLET_ACTIF = THEMES["Nuit"]["ONGLET_ACTIF"]
 EXPLOREES = THEMES["Nuit"]["EXPLOREES"]
 
-appliquer_theme("Orbit")          # thème principal : tableau de bord clair et précis
+appliquer_theme("Orbit")
 POLICE = "Open Sans"
-POLICE_DEMI_GRASSE = "Open Sans SemiBold"      # utilisée si elle est installée, sinon gras normal
+POLICE_DEMI_GRASSE = "Open Sans SemiBold"
 POLICE_SPARTAN = "League Spartan"
-# Échelle générale : 1 = fenêtre de 1024 pixels de large (réglée selon l'écran)
-ECHELLE = 1.0
-# Arrondi des obstacles : 0.15 = coins légèrement arrondis, 0.5 = cercle
-RAYON_OBSTACLES = 0.2
+ECHELLE = 1.0               # multiplicateur de taille par rapport à la maquette 1024 px
+RAYON_OBSTACLES = 0.2       # arrondi relatif des cases obstacles
 VERSION = "v5 : angles arrondis lissés (Pillow)" if AVEC_PIL else "v5 : sans Pillow, arrondis simplifiés"
-print("interface.py chargé,", VERSION)      # pour vérifier qu'on utilise le bon fichier
+print("interface.py chargé,", VERSION)
 if not AVEC_PIL:
     print("Pour des coins arrondis bien lisses, installe Pillow :  pip install pillow")
 
 
 def melanger(couleur1, couleur2, t):
-    """Mélange deux couleurs "#rrggbb" : t = 0 donne couleur1, t = 1 donne couleur2."""
+    """Interpole deux couleurs hexadécimales (t entre 0 et 1)."""
     rgb1 = [int(couleur1[k:k + 2], 16) for k in (1, 3, 5)]
     rgb2 = [int(couleur2[k:k + 2], 16) for k in (1, 3, 5)]
     rgb = [round(a + (b - a) * t) for a, b in zip(rgb1, rgb2)]
@@ -150,12 +141,12 @@ def melanger(couleur1, couleur2, t):
 
 
 def points_arrondis(x1, y1, x2, y2, rayon, pas=4):
-    """Points d'un rectangle aux angles arrondis (quatre quarts de cercle)."""
+    """Génère les sommets d'un rectangle arrondi (secours sans Pillow)."""
     rayon = min(rayon, (x2 - x1) / 2, (y2 - y1) / 2)
-    coins = [(x2 - rayon, y1 + rayon, -90),    # haut droite
-             (x2 - rayon, y2 - rayon, 0),      # bas droite
-             (x1 + rayon, y2 - rayon, 90),     # bas gauche
-             (x1 + rayon, y1 + rayon, 180)]    # haut gauche
+    coins = [(x2 - rayon, y1 + rayon, -90),
+             (x2 - rayon, y2 - rayon, 0),
+             (x1 + rayon, y2 - rayon, 90),
+             (x1 + rayon, y1 + rayon, 180)]
     points = []
     for centre_x, centre_y, debut in coins:
         for k in range(pas + 1):
@@ -165,14 +156,13 @@ def points_arrondis(x1, y1, x2, y2, rayon, pas=4):
     return points
 
 
-# ---------- outils de mise en page ----------
 def px(valeur):
-    """Convertit une mesure de la maquette (1024 pixels de large) en pixels réels."""
+    """Adapte une dimension de référence à l'échelle courante."""
     return max(1, round(valeur * ECHELLE))
 
 
 def police(taille, gras=False):
-    """Police des textes ; la taille est en pixels de la maquette."""
+    """Retourne la police courante pour les textes et labels."""
     if not gras:
         return (POLICE, -px(taille))
     if POLICE_DEMI_GRASSE in tkfont.families():
@@ -181,14 +171,15 @@ def police(taille, gras=False):
 
 
 def police_titre(taille):
+    """Retourne la police d'affichage pour les titres et chiffres."""
     return (POLICE_SPARTAN, -px(taille), "bold")
 
 
-_images = {}                       # images déjà dessinées (Tkinter exige d'en garder une référence)
+_images = {}                # cache global pour garder une référence Tkinter aux images
 
 
 def image_tk(cle, dessiner):
-    """Renvoie l'image demandée ; elle n'est dessinée que la première fois."""
+    """Récupère ou fabrique une PhotoImage mise en cache."""
     if cle not in _images:
         tampon = io.BytesIO()
         dessiner().save(tampon, "PNG", compress_level=1)
@@ -197,7 +188,7 @@ def image_tk(cle, dessiner):
 
 
 def dessiner_arrondi(canvas, x1, y1, x2, y2, rayon, fond, bord=None, tags="arrondi"):
-    """Rectangle à coins arrondis lissés (avec Pillow), bord de 1 pixel."""
+    """Dessine un rectangle arrondi (lissés en x4 avec Pillow si disponible)."""
     bord = bord or fond
     if not AVEC_PIL:
         canvas.create_polygon(points_arrondis(x1, y1, x2 - 1, y2 - 1, rayon, 6),
@@ -218,7 +209,7 @@ def dessiner_arrondi(canvas, x1, y1, x2, y2, rayon, fond, bord=None, tags="arron
 
 
 def dessiner_pastille(canvas, x, y, diametre, couleur, contour=None, epaisseur=0, tags="pastille"):
-    """Disque lissé centré en (x, y), avec un contour éventuel."""
+    """Dessine un disque centré en (x, y) avec contour optionnel."""
     diametre = int(diametre)
     contour = contour or couleur
     if not AVEC_PIL:
@@ -244,7 +235,7 @@ def dessiner_pastille(canvas, x, y, diametre, couleur, contour=None, epaisseur=0
 
 
 class TitreEspace(tk.Canvas):
-    """Petit titre en capitales aux lettres espacées (Tkinter ne sait pas le faire seul)."""
+    """Titre court avec espacement manuel entre les lettres."""
     def __init__(self, parent, texte, couleur, taille=11, espacement=1.2):
         super().__init__(parent, bg=parent["bg"], highlightthickness=0, height=px(taille + 5))
         self.couleur, self.taille, self.espacement = couleur, taille, espacement
@@ -263,23 +254,23 @@ class TitreEspace(tk.Canvas):
 
 class Interface:
     def __init__(self, parent, grille, depart, arrivee, taille_case=13):
-        self.grille = grille            # la MEME liste que celle de la simulation
+        self.grille = grille            # référence partagée avec Simulation
         self.depart = depart
         self.arrivee = arrivee
         self.taille_case = taille_case
         self.position_robot = depart
-        self.chemin = []                # cases à relier par la ligne du chemin
-        self.obstacles_mobiles = set()  # cases à dessiner en "obstacle mobile"
-        self.sur_clic = None            # fonction appelée avec la case cliquée
-        self.base = None                # image du fond (cases libres), avec Pillow
-        self.sprites = {}               # petites images d'obstacle, avec Pillow
+        self.chemin = []
+        self.obstacles_mobiles = set()
+        self.sur_clic = None
+        self.base = None
+        self.sprites = {}
         self.image_tk = None
         self.id_image = None
         self.dernier_cadre = None
 
         nb_lignes = len(grille)
         nb_colonnes = len(grille[0])
-        self.cadre = tk.Canvas(parent, bg=parent["bg"], highlightthickness=0)   # contour arrondi
+        self.cadre = tk.Canvas(parent, bg=parent["bg"], highlightthickness=0)
         self.cadre.pack()
         self.canvas = tk.Canvas(self.cadre,
                                 width=nb_colonnes * taille_case,
@@ -292,7 +283,7 @@ class Interface:
         self.rafraichir()
 
     def dessiner_cadre(self):
-        """Contour clair et arrondi autour de la grille."""
+        """Trace le cadre arrondi autour du canvas de la grille."""
         marge = px(3)
         largeur = len(self.grille[0]) * self.taille_case + 2 * marge
         hauteur = len(self.grille) * self.taille_case + 2 * marge
@@ -302,7 +293,7 @@ class Interface:
         self.cadre.create_window(marge, marge, anchor="nw", window=self.canvas)
 
     def changer_taille(self, taille_case):
-        """Change la taille des cases (la grille est redessinée)."""
+        """Recalcule le canvas et les sprites après un changement de taille de case."""
         self.taille_case = taille_case
         largeur = len(self.grille[0]) * taille_case
         hauteur = len(self.grille) * taille_case
@@ -313,6 +304,7 @@ class Interface:
         self.rafraichir()
 
     def clic_sur_case(self, evenement):
+        """Convertit un clic souris en coordonnées (ligne, colonne) et appelle sur_clic."""
         colonne = evenement.x // self.taille_case
         ligne = evenement.y // self.taille_case
         if not (0 <= ligne < len(self.grille) and 0 <= colonne < len(self.grille[0])):
@@ -320,19 +312,19 @@ class Interface:
         if self.sur_clic is not None:
             self.sur_clic((ligne, colonne))
 
-    # ---------- dessin ----------
     def coordonnees_case(self, case):
+        """Retourne (x1, y1, x2, y2) en pixels pour une case."""
         ligne, colonne = case
         t = self.taille_case
         return colonne * t, ligne * t, (colonne + 1) * t, (ligne + 1) * t
 
     def centre_case(self, case):
+        """Retourne le centre visuel de la case (en évitant le trait de grille)."""
         x1, y1, x2, y2 = self.coordonnees_case(case)
-        # la dernière ligne de pixels de la case est le quadrillage : le centre est avant
         return (x1 + x2 - 1) // 2, (y1 + y2 - 1) // 2
 
-    # ---------- avec Pillow : dessin lissé (suréchantillonné) ----------
     def preparer_fond(self):
+        """Initialise le fond de grille (image Pillow ou tracé vectoriel)."""
         if AVEC_PIL:
             self.preparer_images()
             self.id_image = self.canvas.create_image(0, 0, anchor="nw", tags="image")
@@ -340,7 +332,7 @@ class Interface:
             self.dessiner_fond()
 
     def preparer_images(self):
-        """Dessine le fond et les obstacles en grand, puis réduit : les bords sont lissés."""
+        """Prépare le fond quadrillé et les sprites d'obstacles fixes/mobiles."""
         echelle = 4
         t = self.taille_case
         nb_lignes = len(self.grille)
@@ -350,7 +342,6 @@ class Interface:
         else:
             lissage = Image.LANCZOS
 
-        # cases blanches séparées par un quadrillage fin d'un pixel
         self.base = Image.new("RGB", (nb_colonnes * t, nb_lignes * t), GRILLE)
         crayon = ImageDraw.Draw(self.base)
         trait = melanger(GRILLE_BORD, GRILLE, 0.15)
@@ -370,7 +361,7 @@ class Interface:
             self.sprites[nom] = sprite.resize((cote, cote), lissage)
 
     def composer_image(self, grille):
-        """Pose les obstacles sur le fond et affiche l'image dans le canvas."""
+        """Colle les obstacles sur le fond et met à jour l'image affichée."""
         cadre = self.base.copy()
         t = self.taille_case
         for ligne in range(len(grille)):
@@ -388,9 +379,8 @@ class Interface:
         self.image_tk = tk.PhotoImage(data=base64.b64encode(tampon.getvalue()))
         self.canvas.itemconfig(self.id_image, image=self.image_tk)
 
-    # ---------- sans Pillow : dessin simple ----------
     def dessiner_fond(self):
-        """Les cases libres : un fond blanc et un quadrillage fin, dessinés une seule fois."""
+        """Dessine le quadrillage de base (mode sans Pillow)."""
         t = self.taille_case
         largeur = len(self.grille[0]) * t
         hauteur = len(self.grille) * t
@@ -402,13 +392,13 @@ class Interface:
             self.canvas.create_line(0, y, largeur, y, fill=trait, tags="fond")
 
     def dessiner_carre_arrondi(self, x1, y1, x2, y2, remplissage, bord, rayon, tags="dyn"):
-        """Carré aux angles arrondis, dessiné avec de vrais quarts de cercle."""
+        """Trace un carré arrondi sur le canvas (mode sans Pillow)."""
         pas = 4 if tags == "dyn" else 3
         self.canvas.create_polygon(points_arrondis(x1, y1, x2, y2, rayon, pas),
                                    fill=remplissage, outline=bord, tags=tags)
 
     def dessiner_grille(self, grille):
-        """Les obstacles : des carrés aux angles bien arrondis."""
+        """Affiche les obstacles fixes et mobiles sur la grille."""
         if AVEC_PIL:
             self.composer_image(grille)
             return
@@ -427,31 +417,33 @@ class Interface:
                                             remplissage, bord, cote * RAYON_OBSTACLES)
 
     def diametre(self, proportion):
-        """Diamètre en pixels, de même parité que la case pour rester bien centré."""
+        """Calcule un diamètre pair/impair aligné au centre de la case."""
         cote = self.taille_case - 1
         d = max(4, round(cote * proportion))
         return d if (cote - d) % 2 == 0 else d + 1
 
     def dessiner_marque_depart(self):
-        if self.position_robot == self.depart:      # le robot est dessus : rien à marquer
+        """Affiche un repère sur le départ tant que le robot l'a quitté."""
+        if self.position_robot == self.depart:
             return
         x, y = self.centre_case(self.depart)
         dessiner_pastille(self.canvas, x, y, self.diametre(0.75), GRILLE,
                           melanger(ROBOT_COULEUR, GRILLE, 0.35), 1.5, tags="dyn")
 
     def dessiner_destination(self):
+        """Affiche la pastille d'arrivée."""
         x, y = self.centre_case(self.arrivee)
         dessiner_pastille(self.canvas, x, y, self.diametre(1), ARRIVEE_COULEUR,
                           melanger(ARRIVEE_COULEUR, GRILLE, 0.78), 1.3, tags="dyn")
 
     def dessiner_chemin(self, chemin):
+        """Trace la ligne du chemin avec un halo doux dessous."""
         if len(chemin) < 2:
             return
         points = []
         for case in chemin:
             x, y = self.centre_case(case)
             points.extend([x, y])
-        # halo clair sous la ligne, puis la ligne
         self.canvas.create_line(points, fill=melanger(CHEMIN_COULEUR, GRILLE, 0.72),
                                 width=max(4, round(self.taille_case * 0.6)),
                                 capstyle=tk.ROUND, joinstyle=tk.ROUND, tags="dyn")
@@ -460,11 +452,12 @@ class Interface:
                                 capstyle=tk.ROUND, joinstyle=tk.ROUND, tags="dyn")
 
     def dessiner_robot(self, position):
+        """Dessine le robot à sa position actuelle."""
         x, y = self.centre_case(position)
         dessiner_pastille(self.canvas, x, y, self.diametre(0.8), ROBOT_COULEUR, tags="dyn")
 
     def rafraichir(self, position=None, chemin=None):
-        """Redessine les obstacles, le chemin et le robot (le fond reste en place)."""
+        """Redessine les calques dynamiques (obstacles, chemin, repères, robot)."""
         if position is not None:
             self.position_robot = position
         if chemin is not None:

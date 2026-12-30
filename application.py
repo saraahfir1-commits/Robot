@@ -1,9 +1,4 @@
-"""application.py : application complète avec un onglet par niveau.
-
-Niveau 1 : chemin valide, obstacles fixes, ligne du chemin.
-Niveau 2 : le robot avance, des obstacles apparaissent/disparaissent, le chemin est recalculé.
-Niveau 3 : plus court chemin avec budget de temps, choix de l'algorithme, mesures.
-"""
+"""application.py : fenêtre principale avec un onglet par niveau (1, 2 et 3)."""
 
 import random
 import time
@@ -23,8 +18,9 @@ from simulation import Simulation, EN_MARCHE, ARRIVE, BLOQUE
 
 
 def charger_polices_google():
+    """Charge les polices .ttf locales sous Windows si le dossier fonts/ existe."""
     dossier = Path(__file__).resolve().parent / "fonts"
-    if dossier.exists() and hasattr(ctypes, "windll"):      # Windows seulement
+    if dossier.exists() and hasattr(ctypes, "windll"):
         for fichier in dossier.glob("*.ttf"):
             ctypes.windll.gdi32.AddFontResourceW(str(fichier))
 
@@ -33,7 +29,7 @@ charger_polices_google()
 
 
 def activer_nettete_windows():
-    """Évite que Windows agrandisse la fenêtre comme une image (textes flous)."""
+    """Active la mise à l'échelle DPI pour éviter les textes flous sous Windows."""
     if hasattr(ctypes, "windll"):
         try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
@@ -55,8 +51,7 @@ NIVEAUX = {
         "Un budget serré interrompt la recherche : le chemin du niveau 1 sert alors de secours."),
 }
 
-# Mettre un nombre (par exemple 11) pour imposer la taille des cases en pixels ;
-# None = calcul automatique selon la hauteur de l'écran. Tout le design suit cette taille.
+# Taille de case forcée (en pixels) ; None = calcul auto selon l'écran
 TAILLE_CASE_FORCEE = None
 
 VITESSES = {1: ("Très lente", 400), 2: ("Lente", 250), 3: ("Moyenne", 150),
@@ -71,7 +66,7 @@ ALGORITHMES = [
 
 
 class BoutonArrondi:
-    """Bouton dessiné avec Canvas pour avoir de vrais coins arrondis sous Windows."""
+    """Bouton custom sur Canvas pour garder des coins arrondis propres."""
     def __init__(self, parent, texte, commande, fond, premier_plan,
                  survol, alignement="center", police=None, hauteur=36,
                  bordure="#e4e1ee", numero=None, largeur=None):
@@ -112,6 +107,7 @@ class BoutonArrondi:
         self.redessiner()
 
     def redessiner(self, fond=None):
+        """Redessine le fond arrondi, le numéro éventuel et le libellé."""
         largeur = max(20, self.frame.winfo_width())
         hauteur = max(20, self.frame.winfo_height())
         self.canvas.delete("all")
@@ -119,10 +115,7 @@ class BoutonArrondi:
         couleur_bord = couleur_fond if couleur_fond == ui.ONGLET_ACTIF else self.bordure
         ui.dessiner_arrondi(self.canvas, 0, 0, largeur, hauteur, ui.px(8),
                             couleur_fond, couleur_bord)
-        if self.state == tk.DISABLED:
-            couleur_texte = ui.TEXTE_COULEUR
-        else:
-            couleur_texte = self.fg
+        couleur_texte = ui.TEXTE_COULEUR if self.state == tk.DISABLED else self.fg
         if self.numero is not None:
             couleur_numero = "#d9cdff" if couleur_fond == ui.ONGLET_ACTIF else "#6b6880"
             self.canvas.create_text(ui.px(11), hauteur // 2, text=self.numero,
@@ -134,11 +127,8 @@ class BoutonArrondi:
                                     font=self.police,
                                     anchor="w")
         else:
-            x = largeur // 2
-            anchor = "center"
-            if self.alignement == "w":
-                x = ui.px(13)
-                anchor = "w"
+            x = ui.px(13) if self.alignement == "w" else largeur // 2
+            anchor = "w" if self.alignement == "w" else "center"
             self.canvas.create_text(x, hauteur // 2, text=self.text,
                                     fill=couleur_texte, font=self.police,
                                     anchor=anchor)
@@ -159,8 +149,6 @@ class BoutonArrondi:
             self.fg = kwargs["fg"]
         if "activebackground" in kwargs:
             self.survol = kwargs["activebackground"]
-        if "activeforeground" in kwargs:
-            pass
         if "state" in kwargs:
             self.state = kwargs["state"]
         self.redessiner()
@@ -169,12 +157,12 @@ class BoutonArrondi:
 
 
 class CarteArrondie:
-    """Conteneur à coins arrondis avec contenu Tkinter embarqué."""
+    """Conteneur arrondi qui embarque un Frame Tkinter."""
     def __init__(self, parent, largeur=None, fond=None, bord=None, rayon=10):
         self.fond = fond or ui.CARTE
         self.bord = bord or ui.BORD
         self.rayon = ui.px(rayon)
-        self.marge = ui.px(4)              # laisse voir les coins arrondis autour du contenu
+        self.marge = ui.px(4)
         self.frame = tk.Frame(parent, bg=parent["bg"])
         if largeur is not None:
             self.frame.config(width=ui.px(largeur))
@@ -189,6 +177,7 @@ class CarteArrondie:
         self.canvas.bind("<Configure>", lambda e: self.redessiner())
 
     def redessiner(self):
+        """Adapte le fond arrondi et la zone intérieure à la taille actuelle."""
         largeur = max(20, self.frame.winfo_width())
         hauteur = max(20, self.frame.winfo_height())
         self.canvas.delete("fond")
@@ -210,6 +199,7 @@ class CarteArrondie:
         self.frame.pack_propagate(valeur)
 
     def ajuster_a_contenu(self):
+        """Ajuste la hauteur de la carte à son contenu interne."""
         self.contenu.update_idletasks()
         self.frame.configure(height=self.contenu.winfo_reqheight() + 2 * self.marge)
         self.frame.after_idle(self.redessiner)
@@ -222,25 +212,28 @@ class Application:
         self.fenetre.configure(bg=ui.FOND_FENETRE)
         self.fenetre.resizable(False, False)
 
+        # Grille unique partagée entre l'IHM et la simulation
         self.grille = creer_grille()
         self.depart = (0, 0)
         self.arrivee = (NB_LIGNES - 1, NB_COLONNES - 1)
-        poser_obstacles_eparpilles(self.grille)       # obstacles FIXES, éparpillés
-        self.mobiles = set()                          # obstacles posés pendant la marche
+        poser_obstacles_eparpilles(self.grille)
+        self.mobiles = set()
 
-        self.choisir_echelle()        # taille des cases et du design selon l'écran
+        self.choisir_echelle()
 
+        # État de la simulation et des mesures
         self.niveau = 1
         self.simulation = None
         self.en_animation = False
-        self.tache = None                             # identifiant du prochain after()
+        self.tache = None
         self.pas = 0
         self.cumul_explorees = 0
         self.dernier_temps_ms = 0.0
+        self.cumul_calcul_ms = 0.0
         self.dernier_optimal = True
         self.derniere_decision = ""
-        self.mobiles_actifs = True                    # obstacles mobiles automatiques
-        self.temps_ecoule = 0.0                       # chronomètre du robot (secondes)
+        self.mobiles_actifs = True
+        self.temps_ecoule = 0.0
         self.debut_segment = None
         self.tache_chrono = None
 
@@ -252,9 +245,8 @@ class Application:
         self.changer_niveau(1)
         self.ajuster_fenetre()
 
-    # ================================================================ fenêtre
     def creer_carte(self, parent, titre, hauteur):
-        """Carte blanche arrondie avec son titre ; renvoie la zone où placer le contenu."""
+        """Crée une carte arrondie avec son titre et renvoie le frame intérieur."""
         panneau = CarteArrondie(parent, fond=ui.CARTE, bord=ui.BORD)
         panneau.frame.config(height=ui.px(hauteur))
         carte = panneau.contenu
@@ -264,29 +256,25 @@ class Application:
         return carte
 
     def creer_bouton(self, parent, texte, commande, principal=False):
+        """Crée un bouton stylé selon son rôle (principal, effacer, secondaire)."""
         if principal:
-            fond = ui.BOUTON_FOND
-            premier_plan = ui.BOUTON_TEXTE
-            survol = ui.BOUTON_ACTIF
-            bordure = ui.BOUTON_FOND
+            fond, premier_plan, survol, bordure = (
+                ui.BOUTON_FOND, ui.BOUTON_TEXTE, ui.BOUTON_ACTIF, ui.BOUTON_FOND)
         elif texte == "Effacer":
-            fond = "#fcf0ea"
-            premier_plan = "#95582f"
-            survol = "#f9e4da"
-            bordure = "#f3ddd2"
+            fond, premier_plan, survol, bordure = (
+                "#fcf0ea", "#95582f", "#f9e4da", "#f3ddd2")
         else:
-            fond = ui.BOUTON_SECONDAIRE
-            premier_plan = ui.BOUTON_FOND
-            survol = ui.SELECTION
-            bordure = "#dcd8e8"
+            fond, premier_plan, survol, bordure = (
+                ui.BOUTON_SECONDAIRE, ui.BOUTON_FOND, ui.SELECTION, "#dcd8e8")
         return BoutonArrondi(parent, texte, commande, fond, premier_plan,
                              survol, alignement="center", hauteur=36,
                              bordure=bordure)
 
     def construire_fenetre(self):
+        """Monte l'en-tête, le rail gauche, la grille centrale et la colonne droite."""
         px = ui.px
 
-        # Barre supérieure : titre et contexte du niveau
+        # En-tête
         entete = tk.Frame(self.fenetre, bg=ui.CARTE, height=px(92))
         entete.pack(fill=tk.X)
         entete.pack_propagate(False)
@@ -313,7 +301,7 @@ class Application:
         corps = tk.Frame(self.fenetre, bg=ui.FOND_FENETRE)
         corps.pack(fill=tk.BOTH, expand=True, padx=(px(12), px(14)), pady=(px(19), px(17)))
 
-        # Rail de navigation vertical
+        # Rail gauche : missions et contrôles
         panneau_rail = CarteArrondie(corps, largeur=176, fond=ui.CARTE, bord=ui.BORD)
         panneau_rail.pack(side=tk.LEFT, anchor="n", padx=(0, px(16)))
         rail = panneau_rail.contenu
@@ -343,12 +331,12 @@ class Application:
             "reinit": self.creer_bouton(self.barre_boutons, "Réinitialiser", self.reinitialiser),
         }
 
-        # Rail d'informations à droite
+        # Colonne droite : mesures, légende, algorithme (niveau 3)
         colonne = tk.Frame(corps, bg=ui.FOND_FENETRE, width=px(204))
         colonne.pack(side=tk.RIGHT, fill=tk.Y)
         colonne.pack_propagate(False)
 
-        # Zone centrale : consigne, grille et message
+        # Zone centrale : consigne, grille et barre de statut
         panneau_centre = CarteArrondie(corps, fond=ui.CARTE, bord=ui.BORD)
         panneau_centre.pack(side=tk.LEFT, anchor="n", fill=tk.X,
                             expand=True, padx=(0, px(16)))
@@ -375,7 +363,7 @@ class Application:
         self.etiquette_info = statut_canvas
         statut_canvas.bind("<Configure>", lambda e: self.dessiner_message())
 
-        # Mesures
+        # Carte Mesures
         self.carte_mesures = self.creer_carte(colonne, "MESURES", hauteur=130)
         grille_mesures = tk.Frame(self.carte_mesures, bg=ui.CARTE)
         grille_mesures.pack(anchor="w", padx=px(9))
@@ -397,7 +385,7 @@ class Application:
             self.blocs_mesures[cle] = bloc
             self.dessiner_valeur(cle)
 
-        # Légende
+        # Carte Légende
         self.carte_legende = self.creer_carte(colonne, "LÉGENDE", hauteur=172)
         self.lignes_legende = {}
         elements = [("robot", "Robot", ui.ROBOT_COULEUR),
@@ -423,36 +411,26 @@ class Application:
                               fill=ui.TEXTE_FONCE, font=ui.police(12, gras=True))
             ligne.pack(fill=tk.X, padx=px(9))
             self.lignes_legende[cle] = ligne
-         # Carte Algorithme (Niveau 3 uniquement, sous la légende)
+
+        # Carte Algorithme (affichée uniquement au niveau 3)
         self.carte_algo = self.creer_carte(colonne, "ALGORITHME", hauteur=126)
         self.radios_algo = {}
         for valeur, libelle, _ in ALGORITHMES:
             ligne = tk.Frame(self.carte_algo, bg=ui.CARTE)
             ligne.pack(fill=tk.X, padx=px(8), pady=px(1))
             rb = tk.Radiobutton(
-                ligne,
-                text=libelle,
-                variable=self.choix_algo,
-                value=valeur,
-                command=self._sur_changement_algo,
-                bg=ui.CARTE,
-                fg=ui.TEXTE_FONCE,
-                activebackground=ui.CARTE,
-                activeforeground=ui.TEXTE_FONCE,
-                selectcolor="#ede9fd",
-                indicatoron=True,
-                bd=0,
-                highlightthickness=0,
-                font=ui.police(10, gras=True),
-                anchor="w",
-                cursor="hand2",
+                ligne, text=libelle, variable=self.choix_algo, value=valeur,
+                command=self._sur_changement_algo, bg=ui.CARTE, fg=ui.TEXTE_FONCE,
+                activebackground=ui.CARTE, activeforeground=ui.TEXTE_FONCE,
+                selectcolor="#ede9fd", indicatoron=True, bd=0, highlightthickness=0,
+                font=ui.police(10, gras=True), anchor="w", cursor="hand2",
             )
             rb.pack(fill=tk.X)
             self.radios_algo[valeur] = rb
-        self.cartes = [self.carte_mesures, self.carte_legende , self.carte_algo]
-     
-    # ================================================================ niveaux
+        self.cartes = [self.carte_mesures, self.carte_legende, self.carte_algo]
+
     def changer_niveau(self, numero):
+        """Bascule vers le niveau demandé et réinitialise l'état courant."""
         self.arreter_animation()
         self.simulation = None
         self.retirer_tous_les_mobiles()
@@ -474,47 +452,41 @@ class Application:
                 bouton.config(bg=ui.CARTE, fg=ui.TEXTE_FONCE,
                               activebackground=ui.SELECTION)
 
-        # Seul ce qui concerne le niveau est affiché
         for bouton in self.boutons.values():
             bouton.pack_forget()
-        if numero == 1:
-            visibles = ["calculer", "demarrer", "effacer"]
-        else:
-            visibles = ["calculer", "effacer", "demarrer", "reinit"]
+        visibles = ["calculer", "demarrer", "effacer"] if numero == 1 else [
+            "calculer", "effacer", "demarrer", "reinit"]
         for cle in visibles:
             self.boutons[cle].pack(fill=tk.X, pady=ui.px(4))
         if hasattr(self, "panneau_rail"):
-            self.fenetre.after_idle(
-                lambda: self.panneau_rail.ajuster_a_contenu())
+            self.fenetre.after_idle(lambda: self.panneau_rail.ajuster_a_contenu())
+
         for carte in self.cartes:
             getattr(carte, "_enveloppe", carte).pack_forget()
+        affichees = [self.carte_mesures, self.carte_legende]
         if numero == 3:
-            affichees = [self.carte_mesures, self.carte_legende, self.carte_algo]
-        else:
-            affichees = [self.carte_mesures, self.carte_legende]
+            affichees.append(self.carte_algo)
         for carte in affichees:
             getattr(carte, "_enveloppe", carte).pack(fill=tk.X, pady=(0, ui.px(12)))
         self.ajuster_fenetre()
 
     def choisir_echelle(self):
-        """Choisit la plus grande taille de case qui tient dans l'écran ; le design suit."""
+        """Calcule la taille de case adaptée à l'écran."""
         plus_grand_cote = max(NB_LIGNES, NB_COLONNES)
-        # maquette : fenêtre de 1024 x 784, grille de 540 pixels (60 cases de 9 pixels)
-        zoom = max(1, self.fenetre.winfo_fpixels("1i") / 96)    # zoom d'affichage de Windows
-        hauteur = self.fenetre.winfo_screenheight() - 70 * zoom   # barre des tâches et titre
+        zoom = max(1, self.fenetre.winfo_fpixels("1i") / 96)
+        hauteur = self.fenetre.winfo_screenheight() - 70 * zoom
         largeur = self.fenetre.winfo_screenwidth() - 10
         echelle = min(hauteur / 784, largeur / 1024, 1.35 * zoom)
         self.taille_case = TAILLE_CASE_FORCEE or max(4, int(540 * echelle / plus_grand_cote))
         ui.ECHELLE = self.taille_case * plus_grand_cote / 540
 
     def _sur_changement_algo(self):
+        """Recalcule l'aperçu au niveau 3 quand on change d'algorithme."""
         if self.niveau == 3 and self.simulation is None:
             self.calculer_chemin()
 
-
-
     def ajuster_fenetre(self):
-        """Donne à la fenêtre la hauteur exacte de son contenu."""
+        """Ajuste la hauteur de la fenêtre au contenu visible."""
         self.panneau_centre.ajuster_a_contenu()
         for carte in self.cartes:
             env = getattr(carte, "_enveloppe", None)
@@ -528,30 +500,24 @@ class Application:
         self.fenetre.geometry(f"{ui.px(1024)}x{hauteur_cible}")
         self.fenetre.update_idletasks()
 
-    # ================================================================ outils
     def afficher_message(self, texte):
+        """Met à jour la barre de statut et affiche le message dans la console."""
         self._dernier_message = texte
         self.dessiner_message()
         print(texte)
 
     def dessiner_message(self):
+        """Dessine le bandeau de statut (violet normal, orangé si blocage)."""
         texte = getattr(self, "_dernier_message", "")
         alerte = ("Aucun chemin" in texte or "Bloqué" in texte)
-        if alerte:
-            fond = "#fdf0ea"
-            couleur = "#b4421a"
-            point = couleur
-        else:
-            fond = "#ede9fd"
-            couleur = "#35285f"
-            point = ui.ONGLET_ACTIF
+        fond, couleur = ("#fdf0ea", "#b4421a") if alerte else ("#ede9fd", "#35285f")
+        point = couleur if alerte else ui.ONGLET_ACTIF
         canvas = self.etiquette_info
         canvas.delete("all")
         largeur = max(20, canvas.winfo_width())
         hauteur = ui.px(34)
         ui.dessiner_arrondi(canvas, 0, 0, largeur, hauteur, ui.px(8), fond)
         ui.dessiner_pastille(canvas, ui.px(14), hauteur // 2, ui.px(6), point)
-        # un message long est écrit plus petit, sur deux lignes si besoin
         place = largeur - ui.px(34)
         taille = 11
         while taille > 9 and tkfont.Font(font=ui.police(taille, gras=True)).measure(texte) > place:
@@ -560,7 +526,7 @@ class Application:
                            font=ui.police(taille, gras=True), anchor="w", width=max(1, place))
 
     def dessiner_valeur(self, cle):
-        """Écrit une mesure dans sa tuile, en réduisant la police si le nombre est long."""
+        """Écrit la valeur d'une tuile de mesure en réduisant la police si besoin."""
         bloc = self.blocs_mesures[cle]
         texte = self.valeurs[cle].get()
         largeur = int(bloc["width"])
@@ -572,13 +538,13 @@ class Application:
                          font=ui.police_titre(taille), tags="valeur")
 
     def nom_algorithme(self):
+        """Retourne l'algorithme actif selon le niveau."""
         if self.niveau < 3:
             return "glouton"
         return self.choix_algo.get()
 
     def executer(self, nom):
-        """Renvoie une fonction (grille, depart, arrivee) -> (chemin, nb_explorees)
-        qui enregistre aussi le temps et le nombre de cases explorées."""
+        """Enrobe l'algorithme choisi pour tracer temps CPU et cases explorées."""
         def algorithme(grille, depart, arrivee):
             debut = time.perf_counter()
             if nom == "glouton":
@@ -591,7 +557,8 @@ class Application:
                 self.derniere_decision = f"{methode} ({raison})"
             else:
                 chemin, nb_explorees, optimal = chercher_plus_court(
-                    grille, depart, arrivee, self.budget.get() / 1000, deux_cotes=(nom == "deux_cotes"))
+                    grille, depart, arrivee, self.budget.get() / 1000,
+                    deux_cotes=(nom == "deux_cotes"))
                 self.dernier_optimal = optimal
             self.dernier_temps_ms = (time.perf_counter() - debut) * 1000
             self.cumul_explorees += nb_explorees
@@ -600,6 +567,7 @@ class Application:
         return algorithme
 
     def reinitialiser_mesures(self):
+        """Remet compteurs, chronomètre et tuiles à zéro."""
         self.pas = 0
         self.cumul_explorees = 0
         self.dernier_temps_ms = 0.0
@@ -611,22 +579,21 @@ class Application:
             variable.set("–")
 
     def maj_mesures(self, pas, recalculs=None, avec_temps=False):
-        """Met à jour Pas et Cases explorées. Le temps de marche est géré par le chronomètre."""
+        """Met à jour Pas et Cases explorées (le chronomètre gère Temps)."""
         self.valeurs["pas"].set(str(pas))
         self.valeurs["explorees"].set(str(self.cumul_explorees))
 
     def maj_etat_boutons(self):
+        """Met à jour le libellé Pause/Reprendre/Démarrer."""
         en_cours = self.simulation is not None and self.simulation.etat == EN_MARCHE
         if en_cours:
-            if self.en_animation:
-                self.boutons["demarrer"].config(text="Pause", state=tk.NORMAL)
-            else:
-                self.boutons["demarrer"].config(text="Reprendre", state=tk.NORMAL)
+            texte = "Pause" if self.en_animation else "Reprendre"
+            self.boutons["demarrer"].config(text=texte, state=tk.NORMAL)
         else:
             self.boutons["demarrer"].config(text="Démarrer", state=tk.NORMAL)
 
-    # ================================================================ niveau 1
     def calculer_chemin(self):
+        """Calcule et affiche un chemin statique depuis le départ."""
         self.arreter_animation()
         self.simulation = None
         self.reinitialiser_mesures()
@@ -648,6 +615,7 @@ class Application:
         self.maj_etat_boutons()
 
     def effacer_chemin(self):
+        """Efface le chemin affiché et réinitialise les mesures."""
         self.arreter_animation()
         self.simulation = None
         self.reinitialiser_mesures()
@@ -655,8 +623,8 @@ class Application:
         self.afficher_message("Chemin effacé.")
         self.maj_etat_boutons()
 
-    # ================================================================ niveaux 2 et 3
     def demarrer_simulation(self):
+        """Démarre la simulation pas à pas (ou bascule pause/reprise si active)."""
         if self.simulation is not None and self.simulation.etat == EN_MARCHE:
             self.pause_ou_reprise()
             return
@@ -671,15 +639,17 @@ class Application:
         else:
             self.afficher_message("Le robot avance vers la destination.")
         self.en_animation = True
-        self.reprendre_chrono()                       # le temps démarre avec le robot
+        self.reprendre_chrono()
         self.tick_chrono()
         self.interface.rafraichir(self.depart, [self.simulation.position] + self.simulation.chemin_restant)
         self.faire_un_pas()
 
     def delai(self):
+        """Retourne le délai d'animation en ms selon la vitesse choisie."""
         return VITESSES[self.vitesse.get()][1]
 
     def faire_un_pas(self):
+        """Exécute un pas d'animation, met à jour l'IHM et planifie le suivant."""
         if not self.en_animation or self.simulation is None:
             return
         if self.mobiles_actifs and self.niveau >= 2:
@@ -714,6 +684,7 @@ class Application:
         self.maj_etat_boutons()
 
     def pause_ou_reprise(self):
+        """Bascule entre pause et reprise tout en gérant le chronomètre."""
         if self.simulation is None or self.simulation.etat != EN_MARCHE:
             return
         if self.en_animation:
@@ -730,6 +701,7 @@ class Application:
         self.maj_etat_boutons()
 
     def arreter_animation(self):
+        """Coupe la boucle d'animation, fige le chrono et annule les timers after()."""
         self.en_animation = False
         self.arreter_chrono()
         if self.tache is not None:
@@ -740,6 +712,7 @@ class Application:
             self.tache_chrono = None
 
     def reinitialiser(self):
+        """Remet le robot au départ, retire les obstacles mobiles et efface les mesures."""
         self.arreter_animation()
         self.simulation = None
         self.retirer_tous_les_mobiles()
@@ -748,35 +721,38 @@ class Application:
         self.afficher_message("Robot remis au départ, obstacles mobiles retirés.")
         self.maj_etat_boutons()
 
-    # ================================================================ chronomètre du robot
+    # Chronomètre segmenté (exclut les temps de pause)
     def reprendre_chrono(self):
+        """Démarre un nouveau segment de mesure."""
         self.debut_segment = time.perf_counter()
 
     def arreter_chrono(self):
+        """Cumule le segment courant dans temps_ecoule."""
         if self.debut_segment is not None:
             self.temps_ecoule += time.perf_counter() - self.debut_segment
             self.debut_segment = None
 
     def temps_total(self):
+        """Retourne le temps total écoulé en secondes (segment actif inclus)."""
         total = self.temps_ecoule
         if self.debut_segment is not None:
             total += time.perf_counter() - self.debut_segment
         return total
 
     def afficher_temps(self):
+        """Met à jour la tuile Temps (en secondes)."""
         self.valeurs["temps"].set(f"{self.temps_total():.1f}")
 
-
     def tick_chrono(self):
-        """Fait avancer le temps affiché tant que le robot roule."""
+        """Rafraîchit l'affichage du chronomètre toutes les 100 ms en course."""
         self.afficher_temps()
         if self.en_animation:
             self.tache_chrono = self.fenetre.after(100, self.tick_chrono)
         else:
             self.tache_chrono = None
 
-    # ================================================================ thèmes
     def changer_theme(self, nom):
+        """Applique un thème puis reconstruit la fenêtre au niveau courant."""
         ui.appliquer_theme(nom)
         self.arreter_animation()
         self.simulation = None
@@ -787,16 +763,16 @@ class Application:
         self.changer_niveau(self.niveau)
         self.ajuster_fenetre()
 
-    # ================================================================ obstacles mobiles
     def retirer_tous_les_mobiles(self):
+        """Supprime tous les obstacles mobiles de la grille et de l'ensemble."""
         for case in list(self.mobiles):
             retirer_obstacle(self.grille, case)
         self.mobiles.clear()
 
     def clic_sur_case(self, case):
-        """Un clic pose un obstacle mobile sur une case libre, ou retire un obstacle mobile."""
+        """Ajoute ou retire un obstacle mobile au clic (niveaux 2 et 3)."""
         if self.niveau < 2:
-            return                                  # niveau 1 : obstacles fixes seulement
+            return
         position = self.simulation.position if self.simulation else self.depart
         if case in (self.depart, self.arrivee, position):
             return
@@ -804,20 +780,20 @@ class Application:
         if self.grille[ligne][colonne] == LIBRE:
             ajouter_obstacle(self.grille, case)
             self.mobiles.add(case)
-        elif case in self.mobiles:                  # les obstacles fixes ne se retirent pas
+        elif case in self.mobiles:
             retirer_obstacle(self.grille, case)
             self.mobiles.discard(case)
         self.interface.rafraichir()
 
     def faire_bouger_obstacles(self):
-        """Fait apparaître un obstacle devant le robot et/ou en fait disparaître un."""
+        """Fait apparaître un obstacle non bloquant devant le robot et en retire un ancien."""
         chemin_devant = self.simulation.chemin_restant
         if random.random() < 0.2 and len(chemin_devant) > 3:
             case = random.choice(chemin_devant[2:-1])
             if case not in (self.depart, self.arrivee, self.simulation.position):
                 ajouter_obstacle(self.grille, case)
                 chemin, _ = trouver_chemin(self.grille, self.simulation.position, self.arrivee)
-                if len(chemin) == 0:                # on n'enferme pas le robot
+                if len(chemin) == 0:
                     retirer_obstacle(self.grille, case)
                 else:
                     self.mobiles.add(case)
@@ -827,4 +803,5 @@ class Application:
             self.mobiles.discard(case)
 
     def demarrer_application(self):
+        """Lance la boucle principale Tkinter."""
         self.fenetre.mainloop()

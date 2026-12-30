@@ -1,31 +1,15 @@
-"""plus_court_chemin.py : niveau 3, plus court chemin avec temps de calcul borné.
-
-Deux méthodes, qui trouvent toutes les deux un chemin de longueur minimale :
-
-1. Propagation en vagues : on part du départ, la vague 1 = les voisins du départ,
-   la vague 2 = leurs voisins non encore atteints, etc. Chaque case reçoit sa
-   distance au départ (le numéro de sa vague). Dès qu'une vague touche l'arrivée,
-   on remonte les "parents" pour reconstruire le chemin. La première fois qu'on
-   touche l'arrivée, c'est forcément par le plus court chemin.
-
-2. Vagues des deux côtés : même idée, mais on lance une vague depuis le départ ET
-   une depuis l'arrivée, en faisant grandir à chaque fois la plus petite. Elles se
-   rejoignent au milieu : on explore beaucoup moins de cases.
-
-Temps borné : si la recherche dépasse temps_max secondes, on s'arrête et on renvoie
-le chemin du niveau 1 (valide, mais pas forcément le plus court).
-"""
+"""plus_court_chemin.py : niveau 3, plus court chemin avec budget de temps."""
 
 import time
 
 from grille import voisins, OBSTACLE
 from recherche_chemin import trouver_chemin
 
-TEMPS_MAX_PAR_DEFAUT = 1.0     # secondes
+TEMPS_MAX_PAR_DEFAUT = 1.0     # budget par défaut en secondes
 
 
 def remonter(parents, case):
-    """Liste des cases de 'case' jusqu'à la racine, en suivant les parents."""
+    """Reconstruit le chemin de 'case' vers la racine (ordre inversé)."""
     liste = []
     while case is not None:
         liste.append(case)
@@ -35,7 +19,7 @@ def remonter(parents, case):
 
 # ---------------------------------------------------------------- méthode 1
 def propager_vagues(grille, depart, arrivee, limite):
-    """Renvoie (chemin, nb_explorees, termine). termine = False si le temps est dépassé."""
+    """BFS en vagues depuis le départ ; renvoie (chemin, nb_explorees, termine)."""
     if depart == arrivee:
         return [depart], 1, True
 
@@ -46,7 +30,7 @@ def propager_vagues(grille, depart, arrivee, limite):
     while len(vague_actuelle) > 0:
         vague_suivante = []
         for case in vague_actuelle:
-            if time.perf_counter() > limite:
+            if time.perf_counter() > limite:    # Vérification régulière du budget pour couper tôt si besoin
                 return [], nb_explorees, False
             for case_voisine in voisins(grille, case):
                 if case_voisine not in parents:
@@ -59,22 +43,22 @@ def propager_vagues(grille, depart, arrivee, limite):
                     vague_suivante.append(case_voisine)
         vague_actuelle = vague_suivante
 
-    return [], nb_explorees, True       # toutes les vagues sont éteintes : aucun chemin
+    return [], nb_explorees, True       # Plus aucune case à explorer : l'arrivée est inaccessible
 
 
 # ---------------------------------------------------------------- méthode 2
 def propager_deux_cotes(grille, depart, arrivee, limite):
-    """Renvoie (chemin, nb_explorees, termine). Vagues depuis le départ et l'arrivée."""
+    """BFS bidirectionnel (départ et arrivée) ; renvoie (chemin, nb_explorees, termine)."""
     if depart == arrivee:
         return [depart], 1, True
 
-    parents = [{depart: None}, {arrivee: None}]       # 0 = côté départ, 1 = côté arrivée
+    parents = [{depart: None}, {arrivee: None}]       # 0 = départ, 1 = arrivée
     distances = [{depart: 0}, {arrivee: 0}]
     vagues = [[depart], [arrivee]]
     nb_explorees = 2
 
     while len(vagues[0]) > 0 and len(vagues[1]) > 0:
-        # On fait grandir le côté dont la vague est la plus petite
+        # On développe le côté le plus petit pour limiter l'exploration
         if len(vagues[0]) <= len(vagues[1]):
             cote = 0
         else:
@@ -82,7 +66,7 @@ def propager_deux_cotes(grille, depart, arrivee, limite):
         autre_cote = 1 - cote
 
         vague_suivante = []
-        meilleure_rencontre = None          # (longueur, case de ce côté, case de l'autre côté)
+        meilleure_rencontre = None         # (longueur, case_cote, case_autre_cote)
 
         for case in vagues[cote]:
             if time.perf_counter() > limite:
@@ -134,19 +118,19 @@ def chercher_plus_court(grille, depart, arrivee, temps_max=TEMPS_MAX_PAR_DEFAUT,
 
     if termine:
         return chemin, nb_explorees, True
-
+    # Repli : chemin valide mais pas forcément optimal
     chemin_secours, nb_secours = trouver_chemin(grille, depart, arrivee)
     return chemin_secours, nb_explorees + nb_secours, False
 
 
 def plus_court_chemin_vagues(grille, depart, arrivee):
-    """Contrat commun : (chemin, nb_explorees)."""
+    """Raccourci au contrat commun (vagues simples)."""
     chemin, nb_explorees, _ = chercher_plus_court(grille, depart, arrivee, deux_cotes=False)
     return chemin, nb_explorees
 
 
 def plus_court_chemin_deux_cotes(grille, depart, arrivee):
-    """Contrat commun : (chemin, nb_explorees)."""
+    """Raccourci au contrat commun (vagues des deux côtés)."""
     chemin, nb_explorees, _ = chercher_plus_court(grille, depart, arrivee, deux_cotes=True)
     return chemin, nb_explorees
 
@@ -157,13 +141,7 @@ SEUIL_DENSITE = 0.15          # au-dessus de 15 % d'obstacles, on lance les vagu
 
 
 def choisir_methode(grille, temps_max):
-    """Choisit la méthode la plus adaptée à la situation. Renvoie (méthode, raison).
-
-    0. (dans chercher_automatique) Départ ou arrivée enfermé : on répond tout de suite.
-    1. Si propager sur toute la grille coûterait plus que le budget : méthode rapide (glouton).
-    2. Sinon, grille presque vide : une seule vague (moins de travail).
-    3. Sinon, beaucoup d'obstacles : vagues des deux côtés (s'arrêtent vite quand il n'y a
-       aucun chemin et explorent moins avec des obstacles)."""
+    """Choisit 'glouton', 'vagues' ou 'deux_cotes' selon le budget et la densité"""
     nb_cases = len(grille) * len(grille[0])
     nb_obstacles = sum(ligne.count(OBSTACLE) for ligne in grille)
     densite = nb_obstacles / nb_cases
@@ -180,8 +158,8 @@ def choisir_methode(grille, temps_max):
 
 
 def chercher_automatique(grille, depart, arrivee, temps_max=TEMPS_MAX_PAR_DEFAUT):
-    """Renvoie (chemin, nb_explorees, est_optimal, méthode choisie, raison)."""
-    # Contrôle immédiat : départ ou arrivée entouré d'obstacles -> aucun chemin, sans rien explorer
+    """Sélectionne la méthode puis lance la recherche ; renvoie 5 valeurs"""
+   # Cas évident : départ ou arrivée sans voisin libre
     if depart != arrivee and (len(voisins(grille, depart)) == 0 or len(voisins(grille, arrivee)) == 0):
         return [], 0, True, "contrôle", "départ ou arrivée entouré d'obstacles : aucun chemin"
     methode, raison = choisir_methode(grille, temps_max)
@@ -194,7 +172,7 @@ def chercher_automatique(grille, depart, arrivee, temps_max=TEMPS_MAX_PAR_DEFAUT
 
 
 def plus_court_chemin_auto(grille, depart, arrivee):
-    """Contrat commun : (chemin, nb_explorees), méthode choisie automatiquement."""
+    """Raccourci au contrat commun avec sélection automatique"""
     chemin, nb_explorees, _, _, _ = chercher_automatique(grille, depart, arrivee)
     return chemin, nb_explorees
 
@@ -211,7 +189,7 @@ if __name__ == "__main__":
     chemin, _ = plus_court_chemin_deux_cotes(grille, (0, 0), (7, 7))
     afficher_grille(grille, chemin, (0, 0), (7, 7))
 
-    # Temps dépassé : repli sur le chemin du niveau 1
+   # Test de repli quand le budget est à 0
     grande = creer_grille(300, 300)
     chemin, _, optimal = chercher_plus_court(grande, (0, 0), (299, 299), temps_max=0.0)
     assert optimal is False and len(chemin) > 0
